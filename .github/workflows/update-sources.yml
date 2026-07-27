@@ -12,11 +12,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y jq
-
       - name: Generate sources.json
         env:
           REPO: CachyOS/proton-cachyos
@@ -73,6 +68,7 @@ jobs:
           # Download only because it is new
           #
           NIGHTLY_URL="https://nightly.link/$REPO/actions/runs/$RUN_ID/${ARTIFACT_NAME}.zip"
+
           echo "Downloading:"
           echo "$NIGHTLY_URL"
 
@@ -103,9 +99,8 @@ jobs:
           jq -n \
             --arg version "$VERSION" \
             --arg action "$RUN_ID" \
-            --arg url "$NIGHTLY_URL" \
             --arg sha256 "sha256-$SHA256_B64" \
-            '{version: $version, action: $action, url: $url, sha256: $sha256}' \
+            '{version: $version, action: $action, sha256: $sha256}' \
             > sources.json
 
           echo "Generated sources.json:"

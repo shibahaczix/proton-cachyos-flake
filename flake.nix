@@ -1,20 +1,32 @@
 {
   description = "Latest action release of proton-cachyos";
+
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+
   outputs = {
     self,
     nixpkgs,
   }: let
     system = "x86_64-linux";
     pkgs = import nixpkgs {inherit system;};
+
     sources = builtins.fromJSON (builtins.readFile ./sources.json);
+
+    url =
+      "https://nightly.link/CachyOS/proton-cachyos/actions/runs/"
+      + sources.action
+      + "/"
+      + sources.version
+      + ".tar.xz.zip";
+
     displayName = "Proton-CachyOS Latest Action";
   in {
     packages.${system}.default = pkgs.stdenv.mkDerivation {
       pname = "proton-cachyos-latest-action";
       version = sources.version;
+
       src = pkgs.fetchurl {
-        url = sources.url;
+        inherit url;
         sha256 = sources.sha256;
       };
 
@@ -48,8 +60,8 @@
             {
               "install_path" "."
               "display_name" "${displayName}"
-              "from_oslist"  "windows"
-              "to_oslist"    "linux"
+              "from_oslist" "windows"
+              "to_oslist" "linux"
             }
           }
         }
