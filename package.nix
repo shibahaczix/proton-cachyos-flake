@@ -3,6 +3,7 @@
   fetchurl,
   unzip,
   gnutar,
+  lib,
 }: let
   sources = builtins.fromJSON (builtins.readFile ./sources.json);
   url =
@@ -68,6 +69,7 @@ in
 
     meta = {
       description = "Latest CI-built release of proton-cachyos";
+      license = lib.licenses.bsd3;
       platforms = ["x86_64-linux"];
     };
   }
