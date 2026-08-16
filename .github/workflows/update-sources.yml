@@ -11,7 +11,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
-
       - name: Generate sources.json
         env:
           REPO: CachyOS/proton-cachyos
@@ -19,14 +18,12 @@ jobs:
           WORKFLOW_FILE: "snapshot.yml"
         run: |
           set -euo pipefail
-
           echo "Checking latest Proton-CachyOS action..."
           if [ -n "$WORKFLOW_FILE" ]; then
             RUNS_URL="https://api.github.com/repos/$REPO/actions/workflows/$WORKFLOW_FILE/runs?status=success&per_page=1"
           else
             RUNS_URL="https://api.github.com/repos/$REPO/actions/runs?status=success&per_page=1"
           fi
-
           RUN_JSON=$(curl -sf "$RUNS_URL")
           RUN_ID=$(echo "$RUN_JSON" | jq -r '.workflow_runs[0].id // empty')
           if [ -z "$RUN_ID" ]; then
@@ -34,20 +31,32 @@ jobs:
             exit 1
           fi
           echo "Latest action: $RUN_ID"
-
           #
-          # Exit early if we already have this action
+          # Exit early if we already have this action, and guard against downgrades
           #
           if [ -f sources.json ]; then
             CURRENT_ACTION=$(jq -r '.action // empty' sources.json)
-            if [ "$CURRENT_ACTION" = "$RUN_ID" ]; then
-              echo "Already up to date ($RUN_ID)"
-              echo "No update required."
-              exit 0
+            if [ -n "$CURRENT_ACTION" ]; then
+              if [ "$CURRENT_ACTION" = "$RUN_ID" ]; then
+                echo "Already up to date ($RUN_ID)"
+                echo "No update required."
+                exit 0
+              fi
+              # Only proceed if RUN_ID is a valid integer and strictly greater
+              if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then
+                echo "ERROR: RUN_ID '$RUN_ID' is not numeric, refusing to compare"
+                exit 1
+              fi
+              if ! [[ "$CURRENT_ACTION" =~ ^[0-9]+$ ]]; then
+                echo "WARNING: existing action '$CURRENT_ACTION' is not numeric, skipping downgrade check"
+              elif [ "$RUN_ID" -lt "$CURRENT_ACTION" ]; then
+                echo "Latest run ($RUN_ID) is older than current sources.json ($CURRENT_ACTION)."
+                echo "Refusing to downgrade. No update required."
+                exit 0
+              fi
             fi
           fi
           echo "New Proton-CachyOS build detected"
-
           #
           # Find artifact
           #
@@ -63,36 +72,29 @@ jobs:
             exit 1
           fi
           echo "Found artifact: $ARTIFACT_NAME"
-
           #
           # Download only because it is new
           #
           NIGHTLY_URL="https://nightly.link/$REPO/actions/runs/$RUN_ID/${ARTIFACT_NAME}.zip"
-
           echo "Downloading:"
           echo "$NIGHTLY_URL"
-
           if ! wget -q --tries=3 --timeout=60 -O artifact.zip "$NIGHTLY_URL"; then
             echo "ERROR: Failed to download artifact from nightly.link"
             exit 1
           fi
-
           if [ ! -s artifact.zip ]; then
             echo "ERROR: Downloaded artifact.zip is empty"
             exit 1
           fi
-
           #
           # Calculate sha256 in SRI format
           #
           SHA256=$(sha256sum artifact.zip | awk '{print $1}')
           SHA256_B64=$(echo -n "$SHA256" | xxd -r -p | base64 -w0)
-
           #
           # Strip .tar.xz
           #
           VERSION=$(echo "$ARTIFACT_NAME" | sed 's/\.tar\.xz$//')
-
           #
           # Generate sources.json
           #
@@ -102,10 +104,8 @@ jobs:
             --arg sha256 "sha256-$SHA256_B64" \
             '{version: $version, action: $action, sha256: $sha256}' \
             > sources.json
-
           echo "Generated sources.json:"
           cat sources.json
-
       - name: Commit updated sources.json
         run: |
           git add sources.json
